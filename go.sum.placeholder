@@ -1,0 +1,12 @@
+# Telegram File Proxy Bot - Go Modules
+
+This file will be auto-generated when you run `go mod tidy` or `go build`.
+The go.mod file already specifies all required dependencies.
+
+To generate go.sum:
+```bash
+go mod download
+go mod tidy
+```
+
+This will create go.sum with checksums for all dependencies.
