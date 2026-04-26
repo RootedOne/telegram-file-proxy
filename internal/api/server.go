@@ -113,6 +113,13 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Ensure local file is cleaned up when the function returns
+	defer func() {
+		if err := s.fileMgr.DeleteLocalFile(localPath); err != nil {
+			logger.Warn("Failed to delete local file", zap.String("path", localPath), zap.Error(err))
+		}
+	}()
+
 	// Prepare file data
 	fileData := &models.FileData{
 		ID:        fileID,
@@ -136,11 +143,6 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		fileData.LastError = err.Error()
 		http.Error(w, "Failed to upload to S3", http.StatusInternalServerError)
 		return
-	}
-
-	// Cleanup local file
-	if err := s.fileMgr.DeleteLocalFile(localPath); err != nil {
-		logger.Warn("Failed to delete local file", zap.String("path", localPath), zap.Error(err))
 	}
 
 	// Respond with URL
