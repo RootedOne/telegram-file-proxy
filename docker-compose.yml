@@ -1,17 +1,20 @@
 version: '3.8'
 
 services:
-  telegram-file-proxy:
+  s3-file-proxy:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: telegram-file-proxy
+    container_name: s3-file-proxy
     restart: unless-stopped
     
+    ports:
+      - "${PORT:-8080}:8080"
+
     environment:
-      # Telegram
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
-      TELEGRAM_API_URL: ${TELEGRAM_API_URL:-}
+      # API Config
+      API_KEY: ${API_KEY}
+      PORT: 8080
       
       # S3
       S3_BUCKET: ${S3_BUCKET}
@@ -23,18 +26,8 @@ services:
       # File management
       DOWNLOAD_DIR: /app/downloads
       MAX_FILE_SIZE: ${MAX_FILE_SIZE:-104857600}  # 100MB
-      LINK_EXPIRE_TIME: ${LINK_EXPIRE_TIME:-12h}
-      ROTATION_CLEANUP_TIME: ${ROTATION_CLEANUP_TIME:-24h}
-      
-      # Access control
-      ALLOWED_USER_IDS: ${ALLOWED_USER_IDS}
-      
-      # Rate limiting
-      RATE_LIMIT_PER_SECOND: ${RATE_LIMIT_PER_SECOND:-2}
-      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-120}
-      
-      # Bot settings
-      WORKER_COUNT: ${WORKER_COUNT:-10}
+      LINK_EXPIRE_TIME: ${LINK_EXPIRE_TIME:-30m}
+      ROTATION_CLEANUP_TIME: ${ROTATION_CLEANUP_TIME:-1m}
       
       # Logging
       LOG_LEVEL: ${LOG_LEVEL:-info}

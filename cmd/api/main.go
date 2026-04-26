@@ -3,17 +3,16 @@ package main
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
-	"telegram-file-proxy/internal/access"
+	"telegram-file-proxy/internal/api"
 	"telegram-file-proxy/internal/config"
 	"telegram-file-proxy/internal/file"
-	"telegram-file-proxy/internal/ratelimit"
 	"telegram-file-proxy/internal/s3"
-	"telegram-file-proxy/internal/telegram"
 	"telegram-file-proxy/pkg/logger"
 
 	"go.uber.org/zap"
@@ -35,13 +34,12 @@ func main() {
 	}
 	defer logger.Close()
 
-	logger.Info("Starting Telegram File Proxy Bot",
+	logger.Info("Starting S3 File Proxy API",
 		zap.String("version", "1.0.0"),
-		zap.Int("workers", cfg.WorkerCount),
+		zap.String("port", cfg.Port),
 	)
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := context.Background()
 
 	// Initialize S3 client
 	s3Client, err := s3.New(ctx, &s3.Config{
@@ -65,55 +63,30 @@ func main() {
 	}
 	defer fileMgr.Stop()
 
-	// Initialize Telegram client
-	tgClient, err := telegram.New(cfg.TelegramToken, cfg.TelegramAPIURL)
-	if err != nil {
-		logger.Error("Failed to initialize Telegram client", zap.Error(err))
-		os.Exit(1)
-	}
-	defer tgClient.Close()
+	// Create and start API server
+	server := api.NewServer(cfg, fileMgr)
 
-	// Initialize access control
-	accessControl := access.New(cfg.AllowedUserIDs)
-	logger.Info("Access control initialized",
-		zap.Int("allowed_users", len(cfg.AllowedUserIDs)),
-	)
-
-	// Initialize rate limiter
-	rateLimiter := ratelimit.New(cfg.RateLimitPerSecond, cfg.RateLimitPerMinute)
-	logger.Info("Rate limiter initialized",
-		zap.Int("per_second", cfg.RateLimitPerSecond),
-		zap.Int("per_minute", cfg.RateLimitPerMinute),
-	)
-
-	// Create bot handler
-	botHandler := NewBotHandler(
-		tgClient,
-		s3Client,
-		fileMgr,
-		accessControl,
-		rateLimiter,
-		cfg.WorkerCount,
-	)
+	go func() {
+		if err := server.Start(); err != nil && err != http.ErrServerClosed {
+			logger.Error("Server failed", zap.Error(err))
+			os.Exit(1)
+		}
+	}()
 
 	// Setup graceful shutdown
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
 
-	// Start bot
-	go botHandler.Start(ctx)
-
-	logger.Info("Bot started and listening for messages")
-
 	// Wait for shutdown signal
 	<-sigChan
 	logger.Info("Shutdown signal received")
 
-	// Graceful shutdown
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer shutdownCancel()
 
-	botHandler.Stop(shutdownCtx)
-
-	logger.Info("Bot stopped gracefully")
+	if err := server.Stop(shutdownCtx); err != nil {
+		logger.Error("Server shutdown failed", zap.Error(err))
+	} else {
+		logger.Info("Server stopped gracefully")
+	}
 }

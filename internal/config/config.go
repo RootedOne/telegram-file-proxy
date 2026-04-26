@@ -4,14 +4,13 @@ import (
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
 	"time"
 )
 
 type Config struct {
-	// Telegram
-	TelegramToken  string
-	TelegramAPIURL string
+	// API Configuration
+	APIKey string
+	Port   string
 
 	// S3
 	S3Bucket    string
@@ -23,18 +22,8 @@ type Config struct {
 	// File management
 	DownloadDir         string
 	MaxFileSize         int64         // in bytes
-	LinkExpireTime      time.Duration // default 12 hours
+	LinkExpireTime      time.Duration // default 30 minutes
 	RotationCleanupTime time.Duration // default 24 hours
-
-	// Access control
-	AllowedUserIDs []int64
-
-	// Rate limiting
-	RateLimitPerSecond int
-	RateLimitPerMinute int
-
-	// Bot settings
-	WorkerCount int
 
 	// Logging
 	LogLevel string
@@ -43,12 +32,12 @@ type Config struct {
 func Load() (*Config, error) {
 	cfg := &Config{}
 
-	// Telegram
-	cfg.TelegramToken = os.Getenv("TELEGRAM_BOT_TOKEN")
-	if cfg.TelegramToken == "" {
-		return nil, fmt.Errorf("TELEGRAM_BOT_TOKEN is required")
+	// API Configuration
+	cfg.APIKey = os.Getenv("API_KEY")
+	if cfg.APIKey == "" {
+		return nil, fmt.Errorf("API_KEY is required")
 	}
-	cfg.TelegramAPIURL = getEnvOrDefault("TELEGRAM_API_URL", "")
+	cfg.Port = getEnvOrDefault("PORT", "8080")
 
 	// S3
 	cfg.S3Bucket = os.Getenv("S3_BUCKET")
@@ -62,28 +51,10 @@ func Load() (*Config, error) {
 	cfg.S3Endpoint = getEnvOrDefault("S3_ENDPOINT", "")
 
 	// File management
-	cfg.DownloadDir = getEnvOrDefault("DOWNLOAD_DIR", "/tmp/telegram-downloads")
+	cfg.DownloadDir = getEnvOrDefault("DOWNLOAD_DIR", "/tmp/api-downloads")
 	cfg.MaxFileSize = getEnvAsInt64("MAX_FILE_SIZE", 100*1024*1024) // 100MB default
-	cfg.LinkExpireTime = getEnvAsDuration("LINK_EXPIRE_TIME", 12*time.Hour)
-	cfg.RotationCleanupTime = getEnvAsDuration("ROTATION_CLEANUP_TIME", 24*time.Hour)
-
-	// Access control
-	allowedUsersStr := os.Getenv("ALLOWED_USER_IDS")
-	if allowedUsersStr == "" {
-		return nil, fmt.Errorf("ALLOWED_USER_IDS is required (comma-separated list)")
-	}
-
-	cfg.AllowedUserIDs = parseUserIDs(allowedUsersStr)
-	if len(cfg.AllowedUserIDs) == 0 {
-		return nil, fmt.Errorf("ALLOWED_USER_IDS must contain at least one valid user ID")
-	}
-
-	// Rate limiting
-	cfg.RateLimitPerSecond = getEnvAsInt("RATE_LIMIT_PER_SECOND", 2)
-	cfg.RateLimitPerMinute = getEnvAsInt("RATE_LIMIT_PER_MINUTE", 120)
-
-	// Bot settings
-	cfg.WorkerCount = getEnvAsInt("WORKER_COUNT", 10)
+	cfg.LinkExpireTime = getEnvAsDuration("LINK_EXPIRE_TIME", 30*time.Minute)
+	cfg.RotationCleanupTime = getEnvAsDuration("ROTATION_CLEANUP_TIME", 1*time.Minute)
 
 	// Logging
 	cfg.LogLevel = getEnvOrDefault("LOG_LEVEL", "info")
@@ -125,14 +96,3 @@ func getEnvAsDuration(key string, defaultValue time.Duration) time.Duration {
 	return defaultValue
 }
 
-func parseUserIDs(input string) []int64 {
-	var userIDs []int64
-	parts := strings.Split(input, ",")
-	for _, part := range parts {
-		part = strings.TrimSpace(part)
-		if userID, err := strconv.ParseInt(part, 10, 64); err == nil {
-			userIDs = append(userIDs, userID)
-		}
-	}
-	return userIDs
-}

@@ -1,10 +1,10 @@
 #!/bin/bash
 
-# Build script for the Telegram File Proxy Bot
+# Build script for the S3 File Proxy API
 
 set -e
 
-echo "🔨 Building Telegram File Proxy Bot..."
+echo "🔨 Building S3 File Proxy API..."
 
 # Check if go is installed
 if ! command -v go &> /dev/null; then
@@ -24,6 +24,6 @@ fi
 
 # Build the application
 echo "🏗️ Building binary..."
-CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o bot ./cmd/bot
+CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o api-server ./cmd/api
 
-echo "✅ Build complete! Binary: ./bot"
+echo "✅ Build complete! Binary: ./api-server"

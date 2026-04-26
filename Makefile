@@ -6,8 +6,8 @@
 
 help:
 	@echo "Available commands:"
-	@echo "  make build        - Build the bot binary"
-	@echo "  make run          - Run the bot locally"
+	@echo "  make build        - Build the API server binary"
+	@echo "  make run          - Run the API server locally"
 	@echo "  make test         - Run tests"
 	@echo "  make docker-build - Build Docker image"
 	@echo "  make docker-up    - Start Docker Compose"
@@ -17,10 +17,10 @@ help:
 	@echo "  make fmt          - Format code"
 
 build:
-	go build -o bot ./cmd/bot
+	go build -o api-server ./cmd/api
 
 run:
-	go run ./cmd/bot
+	go run ./cmd/api
 
 test:
 	go test -v ./...
@@ -35,7 +35,7 @@ docker-down:
 	docker-compose down
 
 clean:
-	rm -f bot
+	rm -f api-server
 	rm -rf downloads/
 	rm -rf logs/
 

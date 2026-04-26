@@ -84,7 +84,6 @@ func (m *Manager) SaveFile(fileData *models.FileData) {
 	m.files[fileData.ID] = fileData
 	logger.Info("File saved to tracking",
 		zap.String("file_id", fileData.ID),
-		zap.Int64("user_id", fileData.UserID),
 	)
 }
 
@@ -95,21 +94,6 @@ func (m *Manager) GetFile(fileID string) (*models.FileData, bool) {
 
 	file, exists := m.files[fileID]
 	return file, exists
-}
-
-// GetUserFiles retrieves all files for a user
-func (m *Manager) GetUserFiles(userID int64) []*models.FileData {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-
-	var userFiles []*models.FileData
-	for _, file := range m.files {
-		if file.UserID == userID {
-			userFiles = append(userFiles, file)
-		}
-	}
-
-	return userFiles
 }
 
 // UploadFileToS3 uploads a local file to S3 and generates signed URL
@@ -184,8 +168,8 @@ func (m *Manager) cleanupExpiredFiles() {
 	filesToDelete := make([]string, 0)
 
 	for fileID, file := range m.files {
-		// Delete if older than 72 hours
-		if now.Sub(file.CreatedAt) > 72*time.Hour {
+		// Check if the file's signed URL has expired
+		if !file.ExpiresAt.IsZero() && now.After(file.ExpiresAt) {
 			filesToDelete = append(filesToDelete, fileID)
 
 			// Try to delete from S3
@@ -196,8 +180,13 @@ func (m *Manager) cleanupExpiredFiles() {
 						zap.String("s3_key", file.S3Key),
 						zap.Error(err),
 					)
+				} else {
+					logger.Info("Successfully deleted expired file from S3", zap.String("s3_key", file.S3Key))
 				}
 			}
+		} else if file.ExpiresAt.IsZero() && now.Sub(file.CreatedAt) > 2*time.Hour {
+			// Fallback: cleanup stuck files that don't have ExpiresAt set after a few hours
+			filesToDelete = append(filesToDelete, fileID)
 		}
 	}
 
@@ -268,9 +257,9 @@ func (m *Manager) Stop() {
 }
 
 // GenerateFileID generates a unique file ID
-func GenerateFileID(userID int64, filename string) string {
+func GenerateFileID(filename string) string {
 	h := md5.New()
-	io.WriteString(h, fmt.Sprintf("%d-%s-%d", userID, filename, time.Now().UnixNano()))
+	io.WriteString(h, fmt.Sprintf("%s-%d", filename, time.Now().UnixNano()))
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
 
@@ -280,10 +269,10 @@ func (m *Manager) GetDownloadDir() string {
 }
 
 // GenerateS3Key generates a unique S3 key for file storage
-func GenerateS3Key(userID int64, filename string, fileID string) string {
-	// Format: uploads/YYYY/MM/DD/userid-fileid-filename
+func GenerateS3Key(filename string, fileID string) string {
+	// Format: uploads/YYYY/MM/DD/fileid-filename
 	now := time.Now()
-	return fmt.Sprintf("uploads/%04d/%02d/%02d/%d-%s-%s",
+	return fmt.Sprintf("uploads/%04d/%02d/%02d/%s-%s",
 		now.Year(), now.Month(), now.Day(),
-		userID, fileID, filename)
+		fileID, filename)
 }

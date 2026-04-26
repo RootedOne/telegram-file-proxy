@@ -12,7 +12,7 @@ RUN go mod download
 COPY . .
 
 # Build the application
-RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o bot ./cmd/bot
+RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o api-server ./cmd/api
 
 # Runtime stage
 FROM alpine:3.18
@@ -22,7 +22,7 @@ RUN apk --no-cache add ca-certificates
 WORKDIR /app
 
 # Copy binary from builder
-COPY --from=builder /app/bot .
+COPY --from=builder /app/api-server .
 
 # Create download directory
 RUN mkdir -p /app/downloads
@@ -30,5 +30,8 @@ RUN mkdir -p /app/downloads
 # Set environment variables
 ENV LOG_LEVEL=info
 ENV DOWNLOAD_DIR=/app/downloads
+ENV PORT=8080
 
-ENTRYPOINT ["./bot"]
+EXPOSE 8080
+
+ENTRYPOINT ["./api-server"]
